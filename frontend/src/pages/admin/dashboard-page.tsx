@@ -1,0 +1,21 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CheckCircle2, Clock3, MonitorDot, Users } from "lucide-react";
+import { adminApi } from "@/services/endpoints";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/input";
+import { ErrorState, PageLoader } from "@/components/ui/feedback";
+import { PageHeading } from "@/components/admin/page-heading";
+
+export function DashboardPage() {
+  const [branchId, setBranchId] = useState("");
+  const [range, setRange] = useState("7d");
+  const branches = useQuery({ queryKey: ["admin-branches"], queryFn: adminApi.branches });
+  const metrics = useQuery({ queryKey: ["admin-metrics", branchId, range], queryFn: () => adminApi.metrics(branchId || undefined, range) });
+  if (metrics.isLoading) return <PageLoader />;
+  if (metrics.isError) return <ErrorState error={metrics.error} retry={() => void metrics.refetch()} />;
+  const data = metrics.data!;
+  const cards = [{ label: "Đang chờ", value: data.waiting_now, icon: Users, color: "text-indigo-500" }, { label: "Đã phục vụ hôm nay", value: data.served_today, icon: CheckCircle2, color: "text-emerald-500" }, { label: "Chờ trung bình", value: `${Math.round(data.average_wait_minutes)}′`, icon: Clock3, color: "text-amber-500" }, { label: "Quầy đang mở", value: data.open_counters, icon: MonitorDot, color: "text-cyan-500" }];
+  return <div><PageHeading eyebrow="TỔNG QUAN VẬN HÀNH" title="Dashboard" description="Dữ liệu được tổng hợp trực tiếp từ lịch sử phục vụ." actions={<><Select className="w-44" aria-label="Chọn chi nhánh" value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">Tất cả chi nhánh</option>{branches.data?.items.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</Select><Select className="w-32" aria-label="Khoảng thời gian" value={range} onChange={(e) => setRange(e.target.value)}><option value="7d">7 ngày</option><option value="30d">30 ngày</option><option value="90d">90 ngày</option></Select></>} /><div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({ label, value, icon: Icon, color }) => <Card key={label} className="p-5"><div className="flex items-center justify-between"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-extrabold">{value}</p></div><span className="grid size-11 place-items-center rounded-xl bg-muted"><Icon className={`size-6 ${color}`} /></span></div></Card>)}</div><div className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_.6fr]"><Card><CardHeader><CardTitle>Lượt phục vụ</CardTitle></CardHeader><CardContent><div className="h-80" aria-label="Biểu đồ lượt phát và hoàn thành"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.trend}><defs><linearGradient id="issued" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={.35}/><stop offset="95%" stopColor="#6366f1" stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" opacity={.2}/><XAxis dataKey="label" tick={{ fontSize: 12 }}/><YAxis tick={{ fontSize: 12 }}/><Tooltip contentStyle={{ borderRadius: 12, background: "hsl(var(--card))", borderColor: "hsl(var(--border))" }}/><Area type="monotone" dataKey="issued" name="Đã cấp" stroke="#6366f1" fill="url(#issued)"/><Area type="monotone" dataKey="completed" name="Hoàn thành" stroke="#06b6d4" fillOpacity={0}/></AreaChart></ResponsiveContainer></div></CardContent></Card><Card><CardHeader><CardTitle>Hiệu suất quầy</CardTitle></CardHeader><CardContent><div className="h-80"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.counters} layout="vertical"><CartesianGrid strokeDasharray="3 3" opacity={.2}/><XAxis type="number" hide/><YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11 }}/><Tooltip contentStyle={{ borderRadius: 12, background: "hsl(var(--card))" }}/><Bar dataKey="served" name="Đã phục vụ" fill="#8b5cf6" radius={[0,6,6,0]}/></BarChart></ResponsiveContainer></div></CardContent></Card></div></div>;
+}
